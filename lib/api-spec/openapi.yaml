@@ -1,0 +1,769 @@
+openapi: 3.1.0
+info:
+  title: Api
+  version: 0.1.0
+  description: CollabBuy - Collaborative Buying Platform API
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: orders
+    description: Group order operations
+  - name: contributions
+    description: Contribution operations
+  - name: payments
+    description: Payment operations
+  - name: dashboard
+    description: Dashboard & analytics operations
+  - name: recommendations
+    description: AI recommendation operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /orders:
+    get:
+      operationId: listOrders
+      tags: [orders]
+      summary: List user's orders
+      description: Returns all orders created by or joined by the current user
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, completed, cancelled, all]
+          description: Filter by order status
+        - name: role
+          in: query
+          schema:
+            type: string
+            enum: [creator, participant, all]
+          description: Filter by user's role in the order
+      responses:
+        "200":
+          description: List of orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Order"
+        "401":
+          description: Unauthorized
+    post:
+      operationId: createOrder
+      tags: [orders]
+      summary: Create a new group order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderBody"
+      responses:
+        "201":
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          description: Validation error
+        "401":
+          description: Unauthorized
+
+  /orders/{orderId}:
+    get:
+      operationId: getOrder
+      tags: [orders]
+      summary: Get order details
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Order details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetail"
+        "404":
+          description: Order not found
+    patch:
+      operationId: updateOrder
+      tags: [orders]
+      summary: Update order details
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrderBody"
+      responses:
+        "200":
+          description: Updated order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden - not the order creator
+        "404":
+          description: Order not found
+    delete:
+      operationId: deleteOrder
+      tags: [orders]
+      summary: Cancel/delete an order
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Order cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden
+
+  /orders/join/{shareCode}:
+    post:
+      operationId: joinOrder
+      tags: [orders]
+      summary: Join an order via share code
+      parameters:
+        - name: shareCode
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successfully joined order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderDetail"
+        "404":
+          description: Order not found
+        "409":
+          description: Already a participant
+        "401":
+          description: Unauthorized
+
+  /orders/{orderId}/contributions:
+    get:
+      operationId: listContributions
+      tags: [contributions]
+      summary: List contributions for an order
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of contributions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Contribution"
+        "401":
+          description: Unauthorized
+    post:
+      operationId: addContribution
+      tags: [contributions]
+      summary: Add a contribution to an order
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddContributionBody"
+      responses:
+        "201":
+          description: Contribution added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Contribution"
+        "400":
+          description: Validation error
+        "401":
+          description: Unauthorized
+
+  /orders/{orderId}/contributions/{contributionId}:
+    delete:
+      operationId: removeContribution
+      tags: [contributions]
+      summary: Remove a contribution
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: contributionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Contribution removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "401":
+          description: Unauthorized
+        "403":
+          description: Forbidden
+
+  /payments/create-order:
+    post:
+      operationId: createPaymentOrder
+      tags: [payments]
+      summary: Create a Razorpay payment order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePaymentOrderBody"
+      responses:
+        "200":
+          description: Razorpay order created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RazorpayOrder"
+        "400":
+          description: Validation error
+        "401":
+          description: Unauthorized
+
+  /payments/verify:
+    post:
+      operationId: verifyPayment
+      tags: [payments]
+      summary: Verify and record Razorpay payment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyPaymentBody"
+      responses:
+        "200":
+          description: Payment verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentVerificationResult"
+        "400":
+          description: Payment verification failed
+        "401":
+          description: Unauthorized
+
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get dashboard summary stats
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+        "401":
+          description: Unauthorized
+
+  /dashboard/activity:
+    get:
+      operationId: getActivityFeed
+      tags: [dashboard]
+      summary: Get recent activity feed
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: number
+          description: Number of items to return (default 10)
+      responses:
+        "200":
+          description: Activity feed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityItem"
+        "401":
+          description: Unauthorized
+
+  /dashboard/contribution-history:
+    get:
+      operationId: getContributionHistory
+      tags: [dashboard]
+      summary: Get user's contribution history with totals
+      responses:
+        "200":
+          description: Contribution history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContributionHistory"
+        "401":
+          description: Unauthorized
+
+  /recommendations/{orderId}:
+    get:
+      operationId: getOrderRecommendations
+      tags: [recommendations]
+      summary: Get AI-powered item recommendations for an order
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Recommendations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Recommendation"
+        "401":
+          description: Unauthorized
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+      required:
+        - message
+
+    Order:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        platform:
+          type: string
+          description: Platform name (e.g., Blinkit, Zomato, Swiggy)
+        creatorId:
+          type: string
+        creatorName:
+          type: string
+        shareCode:
+          type: string
+        status:
+          type: string
+          enum: [active, completed, cancelled]
+        minimumOrderValue:
+          type: number
+          description: Minimum order value to avoid delivery charges (in paise)
+        currentTotal:
+          type: number
+          description: Current total contributions (in paise)
+        participantCount:
+          type: number
+        progressPercentage:
+          type: number
+          description: Progress toward minimum order value (0-100)
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - title
+        - platform
+        - creatorId
+        - creatorName
+        - shareCode
+        - status
+        - minimumOrderValue
+        - currentTotal
+        - participantCount
+        - progressPercentage
+        - createdAt
+
+    OrderDetail:
+      allOf:
+        - $ref: "#/components/schemas/Order"
+        - type: object
+          properties:
+            contributions:
+              type: array
+              items:
+                $ref: "#/components/schemas/Contribution"
+            participants:
+              type: array
+              items:
+                $ref: "#/components/schemas/Participant"
+          required:
+            - contributions
+            - participants
+
+    CreateOrderBody:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        platform:
+          type: string
+          minLength: 2
+          maxLength: 50
+        minimumOrderValue:
+          type: number
+          minimum: 1
+          description: Minimum order value in paise (e.g., 19900 = Rs.199)
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+        - title
+        - platform
+        - minimumOrderValue
+
+    UpdateOrderBody:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 500
+        status:
+          type: string
+          enum: [active, completed, cancelled]
+        expiresAt:
+          type: string
+          format: date-time
+
+    Contribution:
+      type: object
+      properties:
+        id:
+          type: string
+        orderId:
+          type: string
+        userId:
+          type: string
+        userName:
+          type: string
+        userEmail:
+          type: string
+        amount:
+          type: number
+          description: Amount in paise
+        note:
+          type: string
+        isPaid:
+          type: boolean
+        paymentId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - orderId
+        - userId
+        - userName
+        - amount
+        - isPaid
+        - createdAt
+
+    AddContributionBody:
+      type: object
+      properties:
+        amount:
+          type: number
+          minimum: 1
+          description: Amount in paise
+        note:
+          type: string
+          maxLength: 200
+      required:
+        - amount
+
+    Participant:
+      type: object
+      properties:
+        userId:
+          type: string
+        userName:
+          type: string
+        userEmail:
+          type: string
+        contributionTotal:
+          type: number
+        joinedAt:
+          type: string
+          format: date-time
+      required:
+        - userId
+        - userName
+        - contributionTotal
+        - joinedAt
+
+    CreatePaymentOrderBody:
+      type: object
+      properties:
+        orderId:
+          type: string
+          description: CollabBuy order ID
+        contributionId:
+          type: string
+          description: Contribution ID to pay for
+      required:
+        - orderId
+        - contributionId
+
+    RazorpayOrder:
+      type: object
+      properties:
+        razorpayOrderId:
+          type: string
+        amount:
+          type: number
+          description: Amount in paise
+        currency:
+          type: string
+        keyId:
+          type: string
+          description: Razorpay public key for frontend
+        orderId:
+          type: string
+        contributionId:
+          type: string
+        userName:
+          type: string
+        userEmail:
+          type: string
+      required:
+        - razorpayOrderId
+        - amount
+        - currency
+        - keyId
+        - orderId
+        - contributionId
+
+    VerifyPaymentBody:
+      type: object
+      properties:
+        razorpayOrderId:
+          type: string
+        razorpayPaymentId:
+          type: string
+        razorpaySignature:
+          type: string
+        contributionId:
+          type: string
+        orderId:
+          type: string
+      required:
+        - razorpayOrderId
+        - razorpayPaymentId
+        - razorpaySignature
+        - contributionId
+        - orderId
+
+    PaymentVerificationResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        contribution:
+          $ref: "#/components/schemas/Contribution"
+      required:
+        - success
+        - message
+
+    DashboardSummary:
+      type: object
+      properties:
+        totalOrdersCreated:
+          type: number
+        totalOrdersJoined:
+          type: number
+        activeOrders:
+          type: number
+        completedOrders:
+          type: number
+        totalContributed:
+          type: number
+          description: Total amount contributed in paise
+        totalSavedOnDelivery:
+          type: number
+          description: Estimated delivery charges saved in paise
+        successRate:
+          type: number
+          description: Percentage of orders that reached minimum value
+      required:
+        - totalOrdersCreated
+        - totalOrdersJoined
+        - activeOrders
+        - completedOrders
+        - totalContributed
+        - totalSavedOnDelivery
+        - successRate
+
+    ActivityItem:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: [order_created, contribution_added, order_joined, order_completed, payment_verified]
+        message:
+          type: string
+        orderId:
+          type: string
+        orderTitle:
+          type: string
+        amount:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - type
+        - message
+        - createdAt
+
+    ContributionHistory:
+      type: object
+      properties:
+        totalPaid:
+          type: number
+          description: Total paid in paise
+        totalPending:
+          type: number
+          description: Total pending payments in paise
+        contributions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContributionWithOrder"
+      required:
+        - totalPaid
+        - totalPending
+        - contributions
+
+    ContributionWithOrder:
+      allOf:
+        - $ref: "#/components/schemas/Contribution"
+        - type: object
+          properties:
+            orderTitle:
+              type: string
+            orderPlatform:
+              type: string
+            orderStatus:
+              type: string
+          required:
+            - orderTitle
+            - orderPlatform
+            - orderStatus
+
+    Recommendation:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        category:
+          type: string
+        estimatedPrice:
+          type: number
+          description: Estimated price in paise
+        reason:
+          type: string
+          description: Why this item is recommended
+        popularityScore:
+          type: number
+          description: Score 0-100
+      required:
+        - id
+        - name
+        - category
+        - estimatedPrice
+        - reason
+        - popularityScore
